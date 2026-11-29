@@ -1,0 +1,28 @@
+import json
+
+from http_snapshot.cli import main
+
+
+def test_capture_then_diff_is_identical(local_server, tmp_path, capsys):
+    snap_file = tmp_path / "s.json"
+    assert main(["capture", local_server + "/ping", "-o", str(snap_file)]) == 0
+    assert main(["diff", local_server + "/ping", str(snap_file)]) == 0
+    assert "identical" in capsys.readouterr().out
+
+
+def test_diff_detects_drift(local_server, tmp_path, capsys):
+    snap_file = tmp_path / "s.json"
+    good = {"url": local_server + "/ping", "method": "GET", "status": 999,
+            "headers": {}, "body": "different", "body_sha256": "", "captured_at": ""}
+    snap_file.write_text(json.dumps(good))
+    assert main(["diff", local_server + "/ping", str(snap_file)]) == 1
+    assert "DRIFT" in capsys.readouterr().out
+
+
+def test_check_manifest_all_ok(local_server, tmp_path, capsys):
+    snap_file = tmp_path / "s.json"
+    main(["capture", local_server + "/ping", "-o", str(snap_file)])
+    manifest = tmp_path / "m.json"
+    manifest.write_text(json.dumps([{"url": local_server + "/ping", "snapshot": str(snap_file)}]))
+    assert main(["check", str(manifest)]) == 0
+    assert "OK" in capsys.readouterr().out

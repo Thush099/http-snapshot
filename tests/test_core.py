@@ -1,0 +1,56 @@
+from http_snapshot.core import Snapshot, diff, normalize_headers, snapshot_response
+
+
+class FakeResponse:
+    def __init__(self, status=200, headers=None, text=""):
+        self.status_code = status
+        self.headers = headers or {}
+        self.text = text
+
+
+def test_normalize_headers_drops_volatile_and_filters():
+    headers = {"Content-Type": "application/json", "Date": "now", "X-Trace": "t"}
+    assert normalize_headers(headers) == {"content-type": "application/json", "x-trace": "t"}
+    assert normalize_headers(headers, include=["content-type"]) == {"content-type": "application/json"}
+
+
+def test_snapshot_response_normalizes_and_hashes():
+    snap = snapshot_response(
+        FakeResponse(201, {"Content-Type": "text/plain"}, "hello"),
+        url="http://x/", method="post",
+    )
+    assert snap.status == 201 and snap.method == "POST"
+    assert snap.headers == {"content-type": "text/plain"}
+    assert len(snap.body_sha256) == 64
+
+
+def test_diff_identical():
+    a = snapshot_response(FakeResponse(200, {"X-Trace": "t"}, "same"), url="u")
+    b = snapshot_response(FakeResponse(200, {"X-Trace": "t"}, "same"), url="u")
+    assert diff(a, b)["identical"] is True
+
+
+def test_diff_status_change():
+    a = snapshot_response(FakeResponse(200, {}, "x"), url="u")
+    b = snapshot_response(FakeResponse(500, {}, "x"), url="u")
+    report = diff(a, b)
+    assert report["identical"] is False and report["status_changed"] is True
+
+
+def test_diff_header_changes():
+    a = snapshot_response(FakeResponse(200, {"Keep": "1", "Drop": "2"}, ""), url="u")
+    b = snapshot_response(FakeResponse(200, {"Keep": "1", "Add": "3"}, ""), url="u")
+    kinds = {c["kind"] for c in diff(a, b)["header_changes"]}
+    assert {"header_removed", "header_added"} <= kinds
+
+
+def test_diff_body_change_includes_unified_diff():
+    a = snapshot_response(FakeResponse(200, {}, "line1\nline2"), url="u")
+    b = snapshot_response(FakeResponse(200, {}, "line1\nCHANGED"), url="u")
+    report = diff(a, b)
+    assert report["body_changed"] is True and "CHANGED" in report["body_diff"]
+
+
+def test_snapshot_roundtrip_json():
+    snap = snapshot_response(FakeResponse(200, {"X-Trace": "t"}, "body"), url="http://x/")
+    assert Snapshot.from_json(snap.to_json()) == snap
