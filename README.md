@@ -17,9 +17,20 @@ compares the actual HTTP responses, so drift shows up before your users see it.
 
 ## Install
 
+> **Not on PyPI.** The `http-snapshot` name on PyPI belongs to an unrelated
+> third-party pytest plugin that ships the same `http_snapshot` import package —
+> `pip install http-snapshot` installs the wrong tool and can shadow this one.
+> Install from this repository instead:
+
 ```bash
-pip install http-snapshot
-# or from source
+pip install "http-snapshot @ git+https://github.com/Thush099/http-snapshot.git"
+```
+
+Or work from a clone (this is also the development setup):
+
+```bash
+git clone https://github.com/Thush099/http-snapshot.git
+cd http-snapshot
 pip install -e ".[dev]"
 ```
 
@@ -41,17 +52,22 @@ http-snapshot diff https://api.example.com/users/1 user.snapshot.json
 ```
 
 Exit code `0` when identical, `1` when anything drifted. The report spells out exactly
-what changed:
+what changed (real output from the example above after the body and type changed):
 
 ```
 DRIFT detected:
+  - header_changed: content-length ('15' -> '31')
   - header_changed: content-type ('application/json' -> 'text/html')
   - body changed:
       --- captured
       +++ current
-      - {"name": "Ada"}
-      + {"name": "Ada", "active": true}
+      @@ -1 +1 @@
+      -{"name": "Ada"}
+      +{"name": "Ada", "active": true}
 ```
+
+Volatile headers (`date`, `etag`, …) are dropped before comparison, but
+`content-length` is kept — a changed body length is real drift.
 
 ### 3. Check many endpoints in CI
 
@@ -68,7 +84,16 @@ http-snapshot check manifest.json
 ]
 ```
 
-Any drift makes the command exit non-zero — drop it straight into a CI step.
+Any drift makes the command exit non-zero — drop it straight into a CI step:
+
+```
+[DRIFT] https://api.example.com/health
+DRIFT detected:
+  - body changed:
+      --- captured
+      +++ current
+      ...
+```
 
 ### Request headers and methods
 
