@@ -32,10 +32,15 @@ def _report(report: dict) -> int:
         print("OK: responses are identical.")
         return 0
     print("DRIFT detected:")
-    for change in report["header_changes"]:
-        print(f"  - {change['kind']}: {change['name']} ({change.get('from', change.get('value'))!r} -> {change.get('to', change.get('value'))!r})")
     if report["status_changed"]:
-        print("  - status changed")
+        print(f"  - status_changed: {report.get('old_status')!r} -> {report.get('new_status')!r}")
+    for change in report["header_changes"]:
+        kind = change["kind"]
+        name = change["name"]
+        if kind == "header_changed":
+            print(f"  - {kind}: {name} ({change['from']!r} -> {change['to']!r})")
+        else:
+            print(f"  - {kind}: {name} ({change.get('value')!r})")
     if report["body_changed"]:
         print("  - body changed:")
         for line in report["body_diff"].splitlines():

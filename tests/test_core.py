@@ -35,6 +35,7 @@ def test_diff_status_change():
     b = snapshot_response(FakeResponse(500, {}, "x"), url="u")
     report = diff(a, b)
     assert report["identical"] is False and report["status_changed"] is True
+    assert report["old_status"] == 200 and report["new_status"] == 500
 
 
 def test_diff_header_changes():

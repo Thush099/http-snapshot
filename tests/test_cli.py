@@ -16,7 +16,9 @@ def test_diff_detects_drift(local_server, tmp_path, capsys):
             "headers": {}, "body": "different", "body_sha256": "", "captured_at": ""}
     snap_file.write_text(json.dumps(good))
     assert main(["diff", local_server + "/ping", str(snap_file)]) == 1
-    assert "DRIFT" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "DRIFT" in out
+    assert "status_changed: 999 -> 200" in out
 
 
 def test_check_manifest_all_ok(local_server, tmp_path, capsys):

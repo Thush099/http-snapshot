@@ -119,6 +119,8 @@ def diff(old: Snapshot, new: Snapshot, *, context_lines: int = 3) -> dict:
     return {
         "identical": not changes and not body_changed and old.status == new.status,
         "status_changed": old.status != new.status,
+        "old_status": old.status,
+        "new_status": new.status,
         "header_changes": changes,
         "body_changed": body_changed,
         "body_diff": body_diff,
