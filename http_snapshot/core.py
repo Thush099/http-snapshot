@@ -29,6 +29,8 @@ class Snapshot:
     body: str = ""
     body_sha256: str = ""
     captured_at: str = ""
+    # When set, only these response headers (lower-cased) were captured/compared.
+    include_headers: list | None = None
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), indent=2, sort_keys=True)
@@ -56,6 +58,7 @@ def normalize_headers(headers, *, exclude=VOLATILE_HEADERS, include=None) -> dic
 def snapshot_response(response, *, url, method="GET", include_headers=None) -> Snapshot:
     """Build a Snapshot from a `requests` response-like object (duck-typed for tests)."""
     body = response.text
+    allowed = sorted({h.lower() for h in include_headers}) if include_headers else None
     return Snapshot(
         url=url,
         method=method.upper(),
@@ -64,6 +67,7 @@ def snapshot_response(response, *, url, method="GET", include_headers=None) -> S
         body=body,
         body_sha256=hashlib.sha256(body.encode("utf-8", "replace")).hexdigest(),
         captured_at=datetime.now(timezone.utc).isoformat(),
+        include_headers=allowed,
     )
 
 
@@ -81,9 +85,15 @@ def diff(old: Snapshot, new: Snapshot, *, context_lines: int = 3) -> dict:
     """Compare two snapshots and report drift. Pure — no network.
 
     Returns a report with `identical`, per-header changes, and a unified body diff.
+    If the baseline snapshot was captured with `include_headers`, only those
+    headers are compared so that filtered captures do not report spurious drift.
     """
     changes = []
-    old_h, new_h = old.headers or {}, new.headers or {}
+    old_h, new_h = dict(old.headers or {}), dict(new.headers or {})
+    allowed = {h.lower() for h in old.include_headers} if old.include_headers else None
+    if allowed is not None:
+        old_h = {k: v for k, v in old_h.items() if k in allowed}
+        new_h = {k: v for k, v in new_h.items() if k in allowed}
     for name in sorted(set(old_h) | set(new_h)):
         if name not in new_h:
             changes.append({"kind": "header_removed", "name": name, "value": old_h[name]})

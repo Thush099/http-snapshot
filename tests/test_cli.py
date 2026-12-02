@@ -26,3 +26,12 @@ def test_check_manifest_all_ok(local_server, tmp_path, capsys):
     manifest.write_text(json.dumps([{"url": local_server + "/ping", "snapshot": str(snap_file)}]))
     assert main(["check", str(manifest)]) == 0
     assert "OK" in capsys.readouterr().out
+
+
+def test_capture_include_header_filters_diff(local_server, tmp_path, capsys):
+    snap_file = tmp_path / "s.json"
+    assert main(["capture", local_server + "/ping", "-o", str(snap_file),
+                 "--include-header", "content-type"]) == 0
+    capsys.readouterr()  # clear capture output
+    assert main(["diff", local_server + "/ping", str(snap_file)]) == 0
+    assert "identical" in capsys.readouterr().out

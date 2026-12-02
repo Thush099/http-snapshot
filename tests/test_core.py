@@ -54,3 +54,43 @@ def test_diff_body_change_includes_unified_diff():
 def test_snapshot_roundtrip_json():
     snap = snapshot_response(FakeResponse(200, {"X-Trace": "t"}, "body"), url="http://x/")
     assert Snapshot.from_json(snap.to_json()) == snap
+
+
+def test_snapshot_roundtrip_preserves_include_headers():
+    snap = snapshot_response(
+        FakeResponse(200, {"Content-Type": "text/plain", "X-Other": "1"}, "body"),
+        url="http://x/", include_headers=["Content-Type"],
+    )
+    assert snap.include_headers == ["content-type"]
+    assert Snapshot.from_json(snap.to_json()) == snap
+
+
+def test_diff_respects_snapshot_include_headers():
+    # Baseline captured only content-type; live response has extra headers.
+    old = snapshot_response(
+        FakeResponse(200, {"Content-Type": "application/json", "X-Trace": "t"}, "same"),
+        url="u", include_headers=["content-type"],
+    )
+    new = snapshot_response(
+        FakeResponse(200, {"Content-Type": "application/json", "X-Trace": "t", "X-Extra": "e"}, "same"),
+        url="u",
+    )
+    report = diff(old, new)
+    assert report["identical"] is True
+    assert report["header_changes"] == []
+
+
+def test_diff_include_headers_still_detects_drift():
+    old = snapshot_response(
+        FakeResponse(200, {"Content-Type": "application/json", "X-Ignored": "a"}, "same"),
+        url="u", include_headers=["content-type"],
+    )
+    new = snapshot_response(
+        FakeResponse(200, {"Content-Type": "text/plain", "X-Ignored": "b"}, "same"),
+        url="u",
+    )
+    report = diff(old, new)
+    assert report["identical"] is False
+    assert report["header_changes"] == [
+        {"kind": "header_changed", "name": "content-type", "from": "application/json", "to": "text/plain"}
+    ]
