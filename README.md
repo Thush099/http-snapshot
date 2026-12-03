@@ -132,7 +132,8 @@ network.
 - **Status code** changes.
 - **Headers** added, removed, or changed — after dropping volatile ones (`Date`,
   `Set-Cookie`, `ETag`, `X-Request-Id`, etc.).
-- **Body** changes, reported with a unified diff.
+- **Body** changes, reported with a unified diff; a change that only affects line
+  endings or the final newline is called out explicitly instead of showing an empty diff.
 
 ## Development
 

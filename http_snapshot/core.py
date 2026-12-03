@@ -115,6 +115,10 @@ def diff(old: Snapshot, new: Snapshot, *, context_lines: int = 3) -> dict:
                 n=context_lines,
             )
         )
+        if not body_diff:
+            # splitlines() hides final-newline and line-ending differences, so
+            # the unified diff can be empty even though the bodies differ.
+            body_diff = "body differs only in line endings or a trailing newline"
 
     return {
         "identical": not changes and not body_changed and old.status == new.status,

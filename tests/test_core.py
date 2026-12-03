@@ -45,6 +45,22 @@ def test_diff_header_changes():
     assert {"header_removed", "header_added"} <= kinds
 
 
+def test_diff_reports_trailing_newline_only_change():
+    a = snapshot_response(FakeResponse(200, {}, "line1\nline2"), url="u")
+    b = snapshot_response(FakeResponse(200, {}, "line1\nline2\n"), url="u")
+    report = diff(a, b)
+    assert report["body_changed"] is True
+    assert "trailing newline" in report["body_diff"]
+
+
+def test_diff_reports_line_ending_only_change():
+    a = snapshot_response(FakeResponse(200, {}, "line1\r\nline2\r\n"), url="u")
+    b = snapshot_response(FakeResponse(200, {}, "line1\nline2\n"), url="u")
+    report = diff(a, b)
+    assert report["body_changed"] is True
+    assert "line endings" in report["body_diff"]
+
+
 def test_diff_body_change_includes_unified_diff():
     a = snapshot_response(FakeResponse(200, {}, "line1\nline2"), url="u")
     b = snapshot_response(FakeResponse(200, {}, "line1\nCHANGED"), url="u")
