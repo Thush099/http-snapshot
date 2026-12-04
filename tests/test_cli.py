@@ -34,6 +34,50 @@ def test_check_manifest_all_ok(local_server, tmp_path, capsys):
     assert "OK" in capsys.readouterr().out
 
 
+def test_diff_rejects_malformed_snapshot(tmp_path):
+    snap_file = tmp_path / "bad.json"
+    snap_file.write_text("{not json")
+    with pytest.raises(SystemExit) as exc:
+        main(["diff", "http://127.0.0.1:1/ping", str(snap_file)])
+    assert "invalid snapshot" in str(exc.value)
+
+
+def test_check_rejects_malformed_manifest(tmp_path):
+    manifest = tmp_path / "bad.json"
+    manifest.write_text("{not json")
+    with pytest.raises(SystemExit) as exc:
+        main(["check", str(manifest)])
+    assert "invalid manifest" in str(exc.value)
+
+
+def test_check_rejects_incomplete_entry(tmp_path):
+    manifest = tmp_path / "m.json"
+    manifest.write_text(json.dumps([{"url": "http://127.0.0.1:1/ping"}]))
+    with pytest.raises(SystemExit) as exc:
+        main(["check", str(manifest)])
+    assert "snapshot" in str(exc.value)
+
+
+def test_check_resolves_relative_snapshot_from_manifest(local_server, tmp_path, capsys):
+    snap_dir = tmp_path / "snapshots"
+    snap_dir.mkdir()
+    snap_file = snap_dir / "s.json"
+    assert main(["capture", local_server + "/ping", "-o", str(snap_file)]) == 0
+    capsys.readouterr()
+    manifest = tmp_path / "m.json"
+    manifest.write_text(json.dumps([
+        {"url": local_server + "/ping", "snapshot": "snapshots/s.json"}
+    ]))
+    assert main(["check", str(manifest)]) == 0
+    assert "OK" in capsys.readouterr().out
+
+
+def test_capture_reports_invalid_url_without_traceback(tmp_path):
+    with pytest.raises(SystemExit) as exc:
+        main(["capture", "not-a-url", "-o", str(tmp_path / "s.json")])
+    assert "request failed" in str(exc.value)
+
+
 def test_capture_include_header_filters_diff(local_server, tmp_path, capsys):
     snap_file = tmp_path / "s.json"
     assert main(["capture", local_server + "/ping", "-o", str(snap_file),

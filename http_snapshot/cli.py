@@ -4,6 +4,9 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from pathlib import Path
+
+import requests
 
 from .core import Snapshot, capture, diff
 
@@ -21,9 +24,39 @@ def _parse_headers(pairs):
 def _load(path) -> Snapshot:
     try:
         with open(path, encoding="utf-8") as handle:
-            return Snapshot.from_json(handle.read())
+            text = handle.read()
     except FileNotFoundError:
-        raise SystemExit(f"snapshot not found: {path}")
+        raise SystemExit(f"snapshot not found: {path}") from None
+    except (OSError, UnicodeError) as exc:
+        raise SystemExit(f"cannot read snapshot {path}: {exc}") from None
+    try:
+        return Snapshot.from_json(text)
+    except (TypeError, ValueError) as exc:
+        raise SystemExit(f"invalid snapshot {path}: {exc}") from None
+
+
+def _load_manifest(path) -> list:
+    try:
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+    except FileNotFoundError:
+        raise SystemExit(f"manifest not found: {path}") from None
+    except (OSError, UnicodeError) as exc:
+        raise SystemExit(f"cannot read manifest {path}: {exc}") from None
+    try:
+        entries = json.loads(text)
+    except ValueError as exc:
+        raise SystemExit(f"invalid manifest {path}: {exc}") from None
+    if not isinstance(entries, list):
+        raise SystemExit(f"invalid manifest {path}: expected a JSON list") from None
+    return entries
+
+
+def _capture(url, **kwargs):
+    try:
+        return capture(url, **kwargs)
+    except requests.RequestException as exc:
+        raise SystemExit(f"request failed for {url}: {exc}") from None
 
 
 def _report(report: dict) -> int:
@@ -71,27 +104,51 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
 
     if args.command == "capture":
-        snap = capture(args.url, method=args.method, headers=_parse_headers(args.header), include_headers=args.include_header)
-        with open(args.output, "w", encoding="utf-8") as handle:
-            handle.write(snap.to_json())
+        snap = _capture(
+            args.url,
+            method=args.method,
+            headers=_parse_headers(args.header),
+            include_headers=args.include_header,
+        )
+        try:
+            with open(args.output, "w", encoding="utf-8") as handle:
+                handle.write(snap.to_json())
+        except OSError as exc:
+            raise SystemExit(f"cannot write snapshot {args.output}: {exc}") from None
         print(f"captured {args.url} -> {args.output} (status {snap.status})")
         return 0
 
     if args.command == "diff":
-        current = capture(args.url, method=args.method, headers=_parse_headers(args.header))
-        return _report(diff(_load(args.snapshot), current))
+        baseline = _load(args.snapshot)
+        current = _capture(
+            args.url, method=args.method, headers=_parse_headers(args.header)
+        )
+        return _report(diff(baseline, current))
 
     if args.command == "check":
-        try:
-            with open(args.manifest, encoding="utf-8") as handle:
-                entries = json.load(handle)
-        except FileNotFoundError:
-            raise SystemExit(f"manifest not found: {args.manifest}")
+        manifest = Path(args.manifest)
+        entries = _load_manifest(manifest)
+        manifest_dir = manifest.expanduser().resolve().parent
         exit_code = 0
-        for entry in entries:
-            current = capture(entry["url"], method=entry.get("method", "GET"))
-            report = diff(_load(entry["snapshot"]), current)
-            print(f"[{'OK' if report['identical'] else 'DRIFT'}] {entry['url']}")
+        for index, entry in enumerate(entries, 1):
+            if not isinstance(entry, dict):
+                raise SystemExit(f"manifest entry {index} must be a JSON object") from None
+            url = entry.get("url")
+            snapshot = entry.get("snapshot")
+            method = entry.get("method", "GET")
+            if not isinstance(url, str) or not url:
+                raise SystemExit(f"manifest entry {index} needs a non-empty 'url'") from None
+            if not isinstance(snapshot, str) or not snapshot:
+                raise SystemExit(f"manifest entry {index} needs a non-empty 'snapshot'") from None
+            if not isinstance(method, str) or not method:
+                raise SystemExit(f"manifest entry {index} has an invalid 'method'") from None
+            snapshot_path = Path(snapshot).expanduser()
+            if not snapshot_path.is_absolute():
+                snapshot_path = manifest_dir / snapshot_path
+            baseline = _load(snapshot_path)
+            current = _capture(url, method=method)
+            report = diff(baseline, current)
+            print(f"[{'OK' if report['identical'] else 'DRIFT'}] {url}")
             if not report["identical"]:
                 exit_code = 1
                 _report(report)

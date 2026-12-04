@@ -86,6 +86,8 @@ http-snapshot check manifest.json
 
 Any drift makes the command exit non-zero — drop it straight into a CI step.
 Commit the manifest and its snapshot files: CI needs the baselines in the checkout.
+Relative `snapshot` paths are resolved from the manifest's directory, so
+`http-snapshot check path/to/manifest.json` works from any working directory.
 
 ```
 [DRIFT] https://api.example.com/health
