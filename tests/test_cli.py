@@ -1,4 +1,8 @@
 import json
+import subprocess
+from pathlib import Path
+
+import pytest
 
 from http_snapshot.cli import main
 
@@ -37,3 +41,17 @@ def test_capture_include_header_filters_diff(local_server, tmp_path, capsys):
     capsys.readouterr()  # clear capture output
     assert main(["diff", local_server + "/ping", str(snap_file)]) == 0
     assert "identical" in capsys.readouterr().out
+
+
+def test_documented_snapshot_files_can_be_committed():
+    """Baselines must be committable or the documented CI check cannot work."""
+    repo = Path(__file__).resolve().parents[1]
+    if not (repo / ".git").exists():
+        pytest.skip("not a git checkout")
+    result = subprocess.run(
+        ["git", "check-ignore", "user.snapshot.json"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 1, f"snapshot files are ignored: {result.stdout}"

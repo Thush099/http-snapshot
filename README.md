@@ -84,7 +84,8 @@ http-snapshot check manifest.json
 ]
 ```
 
-Any drift makes the command exit non-zero — drop it straight into a CI step:
+Any drift makes the command exit non-zero — drop it straight into a CI step.
+Commit the manifest and its snapshot files: CI needs the baselines in the checkout.
 
 ```
 [DRIFT] https://api.example.com/health
