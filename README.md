@@ -105,6 +105,10 @@ http-snapshot capture https://api.example.com/me -o me.json \
   -X GET -H "Authorization: Bearer $TOKEN"
 ```
 
+Snapshots record the request method. `diff` and `check` reuse the method from the
+baseline snapshot, so a POST baseline is checked with POST; pass `-X` (or a manifest
+`method`) only to override it.
+
 ### Only compare the headers you care about
 
 ```bash

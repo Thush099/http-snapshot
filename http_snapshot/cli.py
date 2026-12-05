@@ -95,7 +95,8 @@ def main(argv=None) -> int:
     dif = sub.add_parser("diff", help="Capture a live response and diff it against a snapshot.")
     dif.add_argument("url")
     dif.add_argument("snapshot", help="Snapshot JSON to compare against.")
-    dif.add_argument("-X", "--method", default="GET")
+    dif.add_argument("-X", "--method", default=None,
+                     help="HTTP method (default: method stored in the snapshot).")
     dif.add_argument("-H", "--header", action="append")
 
     chk = sub.add_parser("check", help="Check every {url, snapshot} entry in a manifest; non-zero exit on drift.")
@@ -120,8 +121,9 @@ def main(argv=None) -> int:
 
     if args.command == "diff":
         baseline = _load(args.snapshot)
+        method = args.method if args.method is not None else baseline.method
         current = _capture(
-            args.url, method=args.method, headers=_parse_headers(args.header)
+            args.url, method=method, headers=_parse_headers(args.header)
         )
         return _report(diff(baseline, current))
 
@@ -135,18 +137,18 @@ def main(argv=None) -> int:
                 raise SystemExit(f"manifest entry {index} must be a JSON object") from None
             url = entry.get("url")
             snapshot = entry.get("snapshot")
-            method = entry.get("method", "GET")
+            method = entry.get("method")
             if not isinstance(url, str) or not url:
                 raise SystemExit(f"manifest entry {index} needs a non-empty 'url'") from None
             if not isinstance(snapshot, str) or not snapshot:
                 raise SystemExit(f"manifest entry {index} needs a non-empty 'snapshot'") from None
-            if not isinstance(method, str) or not method:
+            if method is not None and (not isinstance(method, str) or not method):
                 raise SystemExit(f"manifest entry {index} has an invalid 'method'") from None
             snapshot_path = Path(snapshot).expanduser()
             if not snapshot_path.is_absolute():
                 snapshot_path = manifest_dir / snapshot_path
             baseline = _load(snapshot_path)
-            current = _capture(url, method=method)
+            current = _capture(url, method=method or baseline.method)
             report = diff(baseline, current)
             print(f"[{'OK' if report['identical'] else 'DRIFT'}] {url}")
             if not report["identical"]:

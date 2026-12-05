@@ -80,6 +80,24 @@ def test_check_resolves_relative_snapshot_from_manifest(local_server, tmp_path, 
     assert "OK" in capsys.readouterr().out
 
 
+def test_diff_uses_baseline_method(local_server, tmp_path, capsys):
+    snap_file = tmp_path / "post.json"
+    assert main(["capture", local_server + "/ping", "-o", str(snap_file), "-X", "POST"]) == 0
+    capsys.readouterr()
+    assert main(["diff", local_server + "/ping", str(snap_file)]) == 0
+    assert "identical" in capsys.readouterr().out
+
+
+def test_check_uses_snapshot_method_when_manifest_omits_it(local_server, tmp_path, capsys):
+    snap_file = tmp_path / "post.json"
+    assert main(["capture", local_server + "/ping", "-o", str(snap_file), "-X", "POST"]) == 0
+    capsys.readouterr()
+    manifest = tmp_path / "m.json"
+    manifest.write_text(json.dumps([{"url": local_server + "/ping", "snapshot": str(snap_file)}]))
+    assert main(["check", str(manifest)]) == 0
+    assert "OK" in capsys.readouterr().out
+
+
 def test_capture_reports_invalid_url_without_traceback(tmp_path):
     with pytest.raises(SystemExit) as exc:
         main(["capture", "not-a-url", "-o", str(tmp_path / "s.json")])
