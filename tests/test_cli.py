@@ -104,6 +104,27 @@ def test_capture_reports_invalid_url_without_traceback(tmp_path):
     assert "request failed" in str(exc.value)
 
 
+@pytest.mark.parametrize(
+    "option",
+    [
+        ["-X", "GET POST"],
+        ["-H", "X-Note: 😀"],
+    ],
+)
+def test_capture_reports_invalid_request_options_without_traceback(tmp_path, option):
+    with pytest.raises(SystemExit) as exc:
+        main(
+            [
+                "capture",
+                "http://127.0.0.1:1/ping",
+                "-o",
+                str(tmp_path / "s.json"),
+                *option,
+            ]
+        )
+    assert "request failed" in str(exc.value)
+
+
 def test_capture_include_header_filters_diff(local_server, tmp_path, capsys):
     snap_file = tmp_path / "s.json"
     assert main(["capture", local_server + "/ping", "-o", str(snap_file),

@@ -55,7 +55,10 @@ def _load_manifest(path) -> list:
 def _capture(url, **kwargs):
     try:
         return capture(url, **kwargs)
-    except requests.RequestException as exc:
+    except (requests.RequestException, ValueError) as exc:
+        # requests raises RequestException for network/URL errors, but invalid
+        # methods and non-Latin-1 header values raise ValueError from the
+        # underlying HTTP stack. Report both as clean CLI errors.
         raise SystemExit(f"request failed for {url}: {exc}") from None
 
 
