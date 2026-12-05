@@ -42,6 +42,14 @@ def test_diff_rejects_malformed_snapshot(tmp_path):
     assert "invalid snapshot" in str(exc.value)
 
 
+def test_diff_rejects_non_object_snapshot(tmp_path):
+    snap_file = tmp_path / "bad.json"
+    snap_file.write_text("[]")
+    with pytest.raises(SystemExit) as exc:
+        main(["diff", "http://127.0.0.1:1/ping", str(snap_file)])
+    assert "must be a JSON object" in str(exc.value)
+
+
 def test_check_rejects_malformed_manifest(tmp_path):
     manifest = tmp_path / "bad.json"
     manifest.write_text("{not json")

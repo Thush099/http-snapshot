@@ -1,3 +1,5 @@
+import pytest
+
 from http_snapshot.core import Snapshot, diff, normalize_headers, snapshot_response
 
 
@@ -80,6 +82,26 @@ def test_snapshot_roundtrip_preserves_include_headers():
     )
     assert snap.include_headers == ["content-type"]
     assert Snapshot.from_json(snap.to_json()) == snap
+
+
+def test_snapshot_from_json_rejects_non_object():
+    for text in ("[]", '"text"', "null"):
+        with pytest.raises(ValueError):
+            Snapshot.from_json(text)
+
+
+def test_snapshot_from_json_requires_url():
+    with pytest.raises(ValueError):
+        Snapshot.from_json("{}")
+
+
+def test_snapshot_from_json_validates_field_types():
+    with pytest.raises(ValueError):
+        Snapshot.from_json('{"url": "u", "headers": []}')
+    with pytest.raises(ValueError):
+        Snapshot.from_json('{"url": "u", "body": 123}')
+    with pytest.raises(ValueError):
+        Snapshot.from_json('{"url": "u", "include_headers": "content-type"}')
 
 
 def test_diff_respects_snapshot_include_headers():

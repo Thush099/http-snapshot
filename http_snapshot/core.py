@@ -32,12 +32,42 @@ class Snapshot:
     # When set, only these response headers (lower-cased) were captured/compared.
     include_headers: list | None = None
 
+    def __post_init__(self) -> None:
+        if not isinstance(self.url, str) or not self.url:
+            raise ValueError("snapshot url must be a non-empty string")
+        if not isinstance(self.method, str) or not self.method:
+            raise ValueError("snapshot method must be a non-empty string")
+        if not isinstance(self.status, int) or isinstance(self.status, bool):
+            raise ValueError("snapshot status must be an integer")
+        if not isinstance(self.headers, dict):
+            raise ValueError("snapshot headers must be a JSON object")
+        if not all(
+            isinstance(name, str) and isinstance(value, str)
+            for name, value in self.headers.items()
+        ):
+            raise ValueError("snapshot header names and values must be strings")
+        if not isinstance(self.body, str):
+            raise ValueError("snapshot body must be a string")
+        if not isinstance(self.body_sha256, str):
+            raise ValueError("snapshot body_sha256 must be a string")
+        if not isinstance(self.captured_at, str):
+            raise ValueError("snapshot captured_at must be a string")
+        if self.include_headers is not None and (
+            not isinstance(self.include_headers, list)
+            or not all(isinstance(name, str) for name in self.include_headers)
+        ):
+            raise ValueError("snapshot include_headers must be a list of strings or null")
+
     def to_json(self) -> str:
         return json.dumps(asdict(self), indent=2, sort_keys=True)
 
     @classmethod
     def from_json(cls, text: str) -> "Snapshot":
         data = json.loads(text)
+        if not isinstance(data, dict):
+            raise ValueError("snapshot must be a JSON object")
+        if "url" not in data:
+            raise ValueError("snapshot must include a url")
         return cls(**{k: data[k] for k in cls.__dataclass_fields__ if k in data})
 
 
