@@ -34,6 +34,22 @@ def test_check_manifest_all_ok(local_server, tmp_path, capsys):
     assert "OK" in capsys.readouterr().out
 
 
+def test_cli_expands_tilde_paths(local_server, tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    snap_file = tmp_path / "s.json"
+    assert main(["capture", local_server + "/ping", "-o", "~/s.json"]) == 0
+    assert snap_file.is_file()
+    capsys.readouterr()
+    assert main(["diff", local_server + "/ping", "~/s.json"]) == 0
+    assert "identical" in capsys.readouterr().out
+
+    manifest = tmp_path / "m.json"
+    manifest.write_text(json.dumps([{"url": local_server + "/ping", "snapshot": "s.json"}]))
+    assert main(["check", "~/m.json"]) == 0
+    assert "OK" in capsys.readouterr().out
+
+
 def test_diff_rejects_malformed_snapshot(tmp_path):
     snap_file = tmp_path / "bad.json"
     snap_file.write_text("{not json")

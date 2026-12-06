@@ -22,6 +22,7 @@ def _parse_headers(pairs):
 
 
 def _load(path) -> Snapshot:
+    path = Path(path).expanduser()
     try:
         with open(path, encoding="utf-8") as handle:
             text = handle.read()
@@ -36,6 +37,7 @@ def _load(path) -> Snapshot:
 
 
 def _load_manifest(path) -> list:
+    path = Path(path).expanduser()
     try:
         with open(path, encoding="utf-8") as handle:
             text = handle.read()
@@ -114,12 +116,13 @@ def main(argv=None) -> int:
             headers=_parse_headers(args.header),
             include_headers=args.include_header,
         )
+        output = Path(args.output).expanduser()
         try:
-            with open(args.output, "w", encoding="utf-8") as handle:
+            with open(output, "w", encoding="utf-8") as handle:
                 handle.write(snap.to_json())
         except OSError as exc:
-            raise SystemExit(f"cannot write snapshot {args.output}: {exc}") from None
-        print(f"captured {args.url} -> {args.output} (status {snap.status})")
+            raise SystemExit(f"cannot write snapshot {output}: {exc}") from None
+        print(f"captured {args.url} -> {output} (status {snap.status})")
         return 0
 
     if args.command == "diff":
@@ -131,9 +134,9 @@ def main(argv=None) -> int:
         return _report(diff(baseline, current))
 
     if args.command == "check":
-        manifest = Path(args.manifest)
+        manifest = Path(args.manifest).expanduser()
         entries = _load_manifest(manifest)
-        manifest_dir = manifest.expanduser().resolve().parent
+        manifest_dir = manifest.resolve().parent
         exit_code = 0
         for index, entry in enumerate(entries, 1):
             if not isinstance(entry, dict):
