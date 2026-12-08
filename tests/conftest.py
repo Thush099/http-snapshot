@@ -8,20 +8,20 @@ import pytest
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        body = json.dumps({"ok": True, "path": self.path}).encode()
-        self.send_response(200)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("X-Trace", "abc123")  # stable header for assertions
-        self.send_header("Date", self.date_time_string())  # volatile: must be ignored
-        self.end_headers()
-        self.wfile.write(body)
+        if self.path == "/binary":
+            self._send(200, "image/jpeg", b"\xff\xd8binary-bytes\x00")
+            return
+        self._send(200, "application/json", json.dumps({"ok": True, "path": self.path}).encode())
 
     def do_POST(self):
         body = json.dumps({"ok": True, "method": "POST", "path": self.path}).encode()
-        self.send_response(200)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("X-Trace", "abc123")
-        self.send_header("Date", self.date_time_string())
+        self._send(200, "application/json", body)
+
+    def _send(self, status, content_type, body):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("X-Trace", "abc123")  # stable header for assertions
+        self.send_header("Date", self.date_time_string())  # volatile: must be ignored
         self.end_headers()
         self.wfile.write(body)
 

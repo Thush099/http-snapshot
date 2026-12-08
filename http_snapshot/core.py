@@ -6,6 +6,8 @@ or dependency upgrades. The comparison logic is pure (no network) so it is easy 
 """
 from __future__ import annotations
 
+import base64
+import binascii
 import hashlib
 import json
 from dataclasses import asdict, dataclass, field
@@ -31,6 +33,29 @@ class Snapshot:
     captured_at: str = ""
     # When set, only these response headers (lower-cased) were captured/compared.
     include_headers: list | None = None
+    # The response bytes exactly as received, base64-encoded, when they are not the
+    # UTF-8 encoding of `body`. A snapshot is UTF-8 JSON, so bodies that are not
+    # UTF-8 (or not text at all) need this or they cannot round-trip unchanged.
+    content: str | None = None
+    content_sha256: str = ""
+    # Set instead of `content` for a response object that only exposes decoded
+    # text (`requests.Response.text`); it travels unencoded in the file.
+    _text_only: bytes | None = field(default=None, repr=False, compare=False)
+
+    @property
+    def text(self) -> str:
+        """Body decoded as UTF-8, with invalid bytes replaced — safe to print."""
+        return (self.content_bytes or b"").decode("utf-8", "replace")
+
+    @property
+    def content_bytes(self) -> bytes | None:
+        """The original body bytes, or None for a snapshot that only holds text."""
+        if self._text_only is not None:
+            return self._text_only
+        if not self.content:
+            # `body` is UTF-8 and lossless whenever `content` was not needed.
+            return self.body.encode("utf-8")
+        return base64.b64decode(self.content)
 
     def __post_init__(self) -> None:
         if not isinstance(self.url, str) or not self.url:
@@ -57,9 +82,22 @@ class Snapshot:
             or not all(isinstance(name, str) for name in self.include_headers)
         ):
             raise ValueError("snapshot include_headers must be a list of strings or null")
+        if self.content is not None:
+            if not isinstance(self.content, str):
+                raise ValueError("snapshot content must be a base64 string or null")
+            try:
+                base64.b64decode(self.content, validate=True)
+            except (binascii.Error, ValueError):
+                raise ValueError("snapshot content must be valid base64") from None
+        if not isinstance(self.content_sha256, str):
+            raise ValueError("snapshot content_sha256 must be a string")
 
     def to_json(self) -> str:
-        return json.dumps(asdict(self), indent=2, sort_keys=True)
+        # `content` is already the base64 string; only the decoded-response
+        # marker is in-memory state that must not reach the file.
+        data = asdict(self)
+        data["_text_only"] = None
+        return json.dumps(data, indent=2, sort_keys=True)
 
     @classmethod
     def from_json(cls, text: str) -> "Snapshot":
@@ -68,7 +106,7 @@ class Snapshot:
             raise ValueError("snapshot must be a JSON object")
         if "url" not in data:
             raise ValueError("snapshot must include a url")
-        return cls(**{k: data[k] for k in cls.__dataclass_fields__ if k in data})
+        return cls(**{k: data[k] for k in cls.__dataclass_fields__ if not k.startswith("_") and k in data})
 
 
 def normalize_headers(headers, *, exclude=VOLATILE_HEADERS, include=None) -> dict:
@@ -87,7 +125,19 @@ def normalize_headers(headers, *, exclude=VOLATILE_HEADERS, include=None) -> dic
 
 def snapshot_response(response, *, url, method="GET", include_headers=None) -> Snapshot:
     """Build a Snapshot from a `requests` response-like object (duck-typed for tests)."""
-    body = response.text
+    raw = getattr(response, "content", None)
+    if isinstance(raw, (bytes, bytearray)):
+        raw = bytes(raw)
+        body = raw.decode("utf-8", "replace")
+        # Plain text travels as itself so snapshots stay readable and diffable;
+        # anything else has to be preserved as bytes or the baseline is lossy.
+        encoded, text_only = (None, None) if body.encode("utf-8") == raw else (
+            base64.b64encode(raw).decode("ascii"), None)
+    else:
+        # No raw bytes to preserve: this is already decoded text.
+        body = response.text
+        raw = body.encode("utf-8")
+        encoded, text_only = None, raw
     allowed = sorted({h.lower() for h in include_headers}) if include_headers else None
     return Snapshot(
         url=url,
@@ -95,9 +145,12 @@ def snapshot_response(response, *, url, method="GET", include_headers=None) -> S
         status=response.status_code,
         headers=normalize_headers(response.headers, include=include_headers),
         body=body,
-        body_sha256=hashlib.sha256(body.encode("utf-8", "replace")).hexdigest(),
+        body_sha256=hashlib.sha256(body.encode("utf-8")).hexdigest(),
         captured_at=datetime.now(timezone.utc).isoformat(),
         include_headers=allowed,
+        content=encoded,
+        content_sha256=hashlib.sha256(raw).hexdigest(),
+        _text_only=text_only,
     )
 
 
@@ -132,13 +185,23 @@ def diff(old: Snapshot, new: Snapshot, *, context_lines: int = 3) -> dict:
         elif old_h[name] != new_h[name]:
             changes.append({"kind": "header_changed", "name": name, "from": old_h[name], "to": new_h[name]})
 
-    body_changed = old.body != new.body
+    # Compare the bytes when both snapshots have them: two different bodies can
+    # share one lossy `text` (every non-UTF-8 byte decodes to U+FFFD).
+    old_bytes, new_bytes = old.content_bytes, new.content_bytes
+    if old_bytes is not None and new_bytes is not None:
+        body_changed = old_bytes != new_bytes
+        old_text = old_bytes.decode("utf-8", "replace")
+        new_text = new_bytes.decode("utf-8", "replace")
+    else:
+        body_changed = old.body != new.body
+        old_text = old.body or ""
+        new_text = new.body or ""
     body_diff = ""
     if body_changed:
         body_diff = "\n".join(
             unified_diff(
-                (old.body or "").splitlines(),
-                (new.body or "").splitlines(),
+                old_text.splitlines(),
+                new_text.splitlines(),
                 fromfile="captured",
                 tofile="current",
                 lineterm="",
@@ -149,6 +212,11 @@ def diff(old: Snapshot, new: Snapshot, *, context_lines: int = 3) -> dict:
             # splitlines() hides final-newline and line-ending differences, so
             # the unified diff can be empty even though the bodies differ.
             body_diff = "body differs only in line endings or a trailing newline"
+        if old_bytes is not None and new_bytes is not None:
+            # The text above came from a lossy decode, so say so: bytes that are
+            # not UTF-8 cannot be shown faithfully.
+            note = "body is not UTF-8 text; compare body_sha256/content_sha256 for the exact bytes"
+            body_diff = f"{body_diff}\n{note}" if body_diff else note
 
     return {
         "identical": not changes and not body_changed and old.status == new.status,

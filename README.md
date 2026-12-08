@@ -45,6 +45,11 @@ http-snapshot capture https://api.example.com/users/1 -o user.snapshot.json
 This stores the status, the meaningful response headers (volatile ones like `Date` and
 `Set-Cookie` are ignored by default), the body, and a body SHA-256.
 
+Snapshots are UTF-8 JSON, so the body is stored as text when the response is valid
+UTF-8. A body that is not — an image, a gzip stream, or JSON in a legacy charset — is
+kept byte-for-byte as base64 in `content` (with `content_sha256`), so checks compare
+the real bytes rather than a lossy decode.
+
 ### 2. Diff against the baseline
 
 ```bash
@@ -141,6 +146,7 @@ network.
   `Set-Cookie`, `ETag`, `X-Request-Id`, etc.).
 - **Body** changes, reported with a unified diff; a change that only affects line
   endings or the final newline is called out explicitly instead of showing an empty diff.
+  Bodies that are not UTF-8 text are compared as bytes, and the diff says so.
 
 ## Development
 
