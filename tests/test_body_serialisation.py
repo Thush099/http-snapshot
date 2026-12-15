@@ -76,6 +76,35 @@ def test_binary_change_is_reported():
     assert report["body_diff"].startswith("--- captured")
 
 
+@pytest.mark.parametrize(
+    "old_body, new_body",
+    [
+        (b'{"name": "Ada"}', b"\xff\xfe"),
+        (b"\xff\xfe", b'{"name": "Ada"}'),
+    ],
+)
+def test_one_sided_non_utf8_drift_is_reported(old_body, new_body):
+    headers = {"Content-Type": "application/json"}
+    baseline = _roundtrip(snapshot_response(FakeResponse(old_body, headers), url="http://x/"))
+    current = snapshot_response(FakeResponse(new_body, headers), url="http://x/")
+    report = diff(baseline, current)
+    assert report["body_changed"]
+    assert "body is not UTF-8 text" in report["body_diff"]
+    assert report["body_diff"].startswith("--- captured")
+
+
+def test_utf8_body_change_is_not_reported_as_binary():
+    headers = {"Content-Type": "application/json"}
+    baseline = _roundtrip(snapshot_response(FakeResponse(b'{"name": "Ada"}', headers), url="http://x/"))
+    current = snapshot_response(FakeResponse(b'{"name": "Ada", "active": true}', headers), url="http://x/")
+    report = diff(baseline, current)
+    assert report["body_changed"]
+    assert "body is not UTF-8 text" not in report["body_diff"]
+    assert report["body_diff"].startswith("--- captured\n+++ current")
+    assert '-{"name": "Ada"}' in report["body_diff"]
+    assert '+{"name": "Ada", "active": true}' in report["body_diff"]
+
+
 def test_snapshot_file_is_valid_utf8_json_and_hides_bytes():
     snap = snapshot_response(FakeResponse(b"\xff\xfe\x00bad", {"content-type": "application/pdf"}), url="u")
     text = snap.to_json()

@@ -212,7 +212,14 @@ def diff(old: Snapshot, new: Snapshot, *, context_lines: int = 3) -> dict:
             # splitlines() hides final-newline and line-ending differences, so
             # the unified diff can be empty even though the bodies differ.
             body_diff = "body differs only in line endings or a trailing newline"
-        if old_bytes is not None and new_bytes is not None:
+        if (
+            old_bytes is not None
+            and new_bytes is not None
+            and (
+                old_text.encode("utf-8") != old_bytes
+                or new_text.encode("utf-8") != new_bytes
+            )
+        ):
             # The text above came from a lossy decode, so say so: bytes that are
             # not UTF-8 cannot be shown faithfully.
             note = "body is not UTF-8 text; compare body_sha256/content_sha256 for the exact bytes"
