@@ -1,4 +1,5 @@
 """Command-line interface: capture, diff, and check HTTP responses."""
+
 from __future__ import annotations
 
 import argparse
@@ -91,7 +92,10 @@ def _report(report: dict) -> int:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(prog="http-snapshot", description="Snapshot and diff HTTP responses for API regression testing.")
+    parser = argparse.ArgumentParser(
+        prog="http-snapshot",
+        description="Snapshot and diff HTTP responses for API regression testing.",
+    )
     parser.add_argument("--verbose", action="store_true", help="Enable debug logging to stderr.")
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -99,22 +103,34 @@ def main(argv=None) -> int:
     cap.add_argument("url")
     cap.add_argument("-o", "--output", required=True, help="Snapshot JSON to write.")
     cap.add_argument("-X", "--method", default="GET")
-    cap.add_argument("-H", "--header", action="append", help="Request header 'Name: value' (repeatable).")
-    cap.add_argument("--include-header", action="append", help="Only compare these response headers (default: all but volatile).")
+    cap.add_argument(
+        "-H", "--header", action="append", help="Request header 'Name: value' (repeatable)."
+    )
+    cap.add_argument(
+        "--include-header",
+        action="append",
+        help="Only compare these response headers (default: all but volatile).",
+    )
 
     dif = sub.add_parser("diff", help="Capture a live response and diff it against a snapshot.")
     dif.add_argument("url")
     dif.add_argument("snapshot", help="Snapshot JSON to compare against.")
-    dif.add_argument("-X", "--method", default=None,
-                     help="HTTP method (default: method stored in the snapshot).")
+    dif.add_argument(
+        "-X", "--method", default=None, help="HTTP method (default: method stored in the snapshot)."
+    )
     dif.add_argument("-H", "--header", action="append")
 
-    chk = sub.add_parser("check", help="Check every {url, snapshot} entry in a manifest; non-zero exit on drift.")
+    chk = sub.add_parser(
+        "check", help="Check every {url, snapshot} entry in a manifest; non-zero exit on drift."
+    )
     chk.add_argument("manifest", help="JSON list of {url, snapshot, method?} entries.")
 
     args = parser.parse_args(argv)
     log_level = "DEBUG" if args.verbose else os.environ.get("LOG_LEVEL", "WARNING")
-    logging.basicConfig(level=getattr(logging, log_level.upper(), logging.WARNING), format="%(levelname)s %(name)s: %(message)s")
+    logging.basicConfig(
+        level=getattr(logging, log_level.upper(), logging.WARNING),
+        format="%(levelname)s %(name)s: %(message)s",
+    )
     logger.debug("Running command=%s", args.command)
 
     if args.command == "capture":
@@ -136,9 +152,7 @@ def main(argv=None) -> int:
     if args.command == "diff":
         baseline = _load(args.snapshot)
         method = args.method if args.method is not None else baseline.method
-        current = _capture(
-            args.url, method=method, headers=_parse_headers(args.header)
-        )
+        current = _capture(args.url, method=method, headers=_parse_headers(args.header))
         return _report(diff(baseline, current))
 
     if args.command == "check":

@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "http-snapshot"
-version = "0.1.3"
+version = "0.1.4"
 description = "Snapshot and diff HTTP responses for API regression testing."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
-dependencies = ["requests>=2.32.4"]
+dependencies = ["requests>=2.32.4,<3.0.0"]
 
 [project.optional-dependencies]
 dev = [
@@ -18,6 +18,7 @@ dev = [
     "pytest-cov>=5.0",
     "ruff>=0.8.0",
     "mypy>=1.13.0",
+    "bandit>=1.7.10",
     "types-requests>=2.31",
 ]
 
@@ -44,5 +45,5 @@ check_untyped_defs = true
 source = ["http_snapshot"]
 
 [tool.coverage.report]
-fail_under = 80
+fail_under = 90
 show_missing = true

@@ -13,13 +13,16 @@ class FakeResponse:
 def test_normalize_headers_drops_volatile_and_filters():
     headers = {"Content-Type": "application/json", "Date": "now", "X-Trace": "t"}
     assert normalize_headers(headers) == {"content-type": "application/json", "x-trace": "t"}
-    assert normalize_headers(headers, include=["content-type"]) == {"content-type": "application/json"}
+    assert normalize_headers(headers, include=["content-type"]) == {
+        "content-type": "application/json"
+    }
 
 
 def test_snapshot_response_normalizes_and_hashes():
     snap = snapshot_response(
         FakeResponse(201, {"Content-Type": "text/plain"}, "hello"),
-        url="http://x/", method="post",
+        url="http://x/",
+        method="post",
     )
     assert snap.status == 201 and snap.method == "POST"
     assert snap.headers == {"content-type": "text/plain"}
@@ -78,7 +81,8 @@ def test_snapshot_roundtrip_json():
 def test_snapshot_roundtrip_preserves_include_headers():
     snap = snapshot_response(
         FakeResponse(200, {"Content-Type": "text/plain", "X-Other": "1"}, "body"),
-        url="http://x/", include_headers=["Content-Type"],
+        url="http://x/",
+        include_headers=["Content-Type"],
     )
     assert snap.include_headers == ["content-type"]
     assert Snapshot.from_json(snap.to_json()) == snap
@@ -108,10 +112,13 @@ def test_diff_respects_snapshot_include_headers():
     # Baseline captured only content-type; live response has extra headers.
     old = snapshot_response(
         FakeResponse(200, {"Content-Type": "application/json", "X-Trace": "t"}, "same"),
-        url="u", include_headers=["content-type"],
+        url="u",
+        include_headers=["content-type"],
     )
     new = snapshot_response(
-        FakeResponse(200, {"Content-Type": "application/json", "X-Trace": "t", "X-Extra": "e"}, "same"),
+        FakeResponse(
+            200, {"Content-Type": "application/json", "X-Trace": "t", "X-Extra": "e"}, "same"
+        ),
         url="u",
     )
     report = diff(old, new)
@@ -122,7 +129,8 @@ def test_diff_respects_snapshot_include_headers():
 def test_diff_include_headers_still_detects_drift():
     old = snapshot_response(
         FakeResponse(200, {"Content-Type": "application/json", "X-Ignored": "a"}, "same"),
-        url="u", include_headers=["content-type"],
+        url="u",
+        include_headers=["content-type"],
     )
     new = snapshot_response(
         FakeResponse(200, {"Content-Type": "text/plain", "X-Ignored": "b"}, "same"),
@@ -131,5 +139,10 @@ def test_diff_include_headers_still_detects_drift():
     report = diff(old, new)
     assert report["identical"] is False
     assert report["header_changes"] == [
-        {"kind": "header_changed", "name": "content-type", "from": "application/json", "to": "text/plain"}
+        {
+            "kind": "header_changed",
+            "name": "content-type",
+            "from": "application/json",
+            "to": "text/plain",
+        }
     ]

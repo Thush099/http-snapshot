@@ -4,6 +4,7 @@ Built for the `requests` community: snapshot an endpoint's response, then diff a
 response against it to catch accidental behaviour changes during refactors, migrations,
 or dependency upgrades. The comparison logic is pure (no network) so it is easy to test.
 """
+
 from __future__ import annotations
 
 import base64
@@ -19,9 +20,19 @@ logger = logging.getLogger("http_snapshot")
 
 # Headers that legitimately change on every request and must not count as drift.
 VOLATILE_HEADERS = {
-    "date", "set-cookie", "etag", "last-modified", "expires", "age",
-    "cf-ray", "x-request-id", "x-correlation-id", "x-amzn-requestid",
-    "transfer-encoding", "connection", "keep-alive",
+    "date",
+    "set-cookie",
+    "etag",
+    "last-modified",
+    "expires",
+    "age",
+    "cf-ray",
+    "x-request-id",
+    "x-correlation-id",
+    "x-amzn-requestid",
+    "transfer-encoding",
+    "connection",
+    "keep-alive",
 }
 
 
@@ -70,8 +81,7 @@ class Snapshot:
         if not isinstance(self.headers, dict):
             raise ValueError("snapshot headers must be a JSON object")
         if not all(
-            isinstance(name, str) and isinstance(value, str)
-            for name, value in self.headers.items()
+            isinstance(name, str) and isinstance(value, str) for name, value in self.headers.items()
         ):
             raise ValueError("snapshot header names and values must be strings")
         if not isinstance(self.body, str):
@@ -109,7 +119,9 @@ class Snapshot:
             raise ValueError("snapshot must be a JSON object")
         if "url" not in data:
             raise ValueError("snapshot must include a url")
-        return cls(**{k: data[k] for k in cls.__dataclass_fields__ if not k.startswith("_") and k in data})
+        return cls(
+            **{k: data[k] for k in cls.__dataclass_fields__ if not k.startswith("_") and k in data}
+        )
 
 
 def normalize_headers(headers, *, exclude=VOLATILE_HEADERS, include=None) -> dict:
@@ -134,8 +146,11 @@ def snapshot_response(response, *, url, method="GET", include_headers=None) -> S
         body = raw.decode("utf-8", "replace")
         # Plain text travels as itself so snapshots stay readable and diffable;
         # anything else has to be preserved as bytes or the baseline is lossy.
-        encoded, text_only = (None, None) if body.encode("utf-8") == raw else (
-            base64.b64encode(raw).decode("ascii"), None)
+        encoded, text_only = (
+            (None, None)
+            if body.encode("utf-8") == raw
+            else (base64.b64encode(raw).decode("ascii"), None)
+        )
     else:
         # No raw bytes to preserve: this is already decoded text.
         body = response.text
@@ -157,14 +172,19 @@ def snapshot_response(response, *, url, method="GET", include_headers=None) -> S
     )
 
 
-def capture(url, *, method="GET", headers=None, data=None, timeout=10, session=None, include_headers=None) -> Snapshot:
+def capture(
+    url, *, method="GET", headers=None, data=None, timeout=10, session=None, include_headers=None
+) -> Snapshot:
     """Perform a request and return a Snapshot. `session` is injectable for tests."""
     sess = session
     if sess is None:
         import requests
+
         sess = requests
     response = sess.request(method, url, headers=headers, data=data, timeout=timeout)
-    logger.debug("Captured %s %s -> HTTP %s", method.upper(), url, getattr(response, "status_code", "?"))
+    logger.debug(
+        "Captured %s %s -> HTTP %s", method.upper(), url, getattr(response, "status_code", "?")
+    )
     return snapshot_response(response, url=url, method=method, include_headers=include_headers)
 
 
@@ -187,7 +207,9 @@ def diff(old: Snapshot, new: Snapshot, *, context_lines: int = 3) -> dict:
         elif name not in old_h:
             changes.append({"kind": "header_added", "name": name, "value": new_h[name]})
         elif old_h[name] != new_h[name]:
-            changes.append({"kind": "header_changed", "name": name, "from": old_h[name], "to": new_h[name]})
+            changes.append(
+                {"kind": "header_changed", "name": name, "from": old_h[name], "to": new_h[name]}
+            )
 
     # Compare the bytes when both snapshots have them: two different bodies can
     # share one lossy `text` (every non-UTF-8 byte decodes to U+FFFD).
@@ -219,10 +241,7 @@ def diff(old: Snapshot, new: Snapshot, *, context_lines: int = 3) -> dict:
         if (
             old_bytes is not None
             and new_bytes is not None
-            and (
-                old_text.encode("utf-8") != old_bytes
-                or new_text.encode("utf-8") != new_bytes
-            )
+            and (old_text.encode("utf-8") != old_bytes or new_text.encode("utf-8") != new_bytes)
         ):
             # The text above came from a lossy decode, so say so: bytes that are
             # not UTF-8 cannot be shown faithfully.

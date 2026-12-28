@@ -5,6 +5,7 @@ valid UTF-8 at all. Whatever the server sent must come back byte-identical when 
 snapshot is read again, otherwise the baseline is corrupted and the diff starts
 reporting drift that never happened.
 """
+
 import base64
 import json
 
@@ -47,8 +48,15 @@ def test_body_roundtrips_byte_identical(raw, headers):
 def test_snapshot_without_content_still_loads():
     # Snapshots written by 0.1.1 have no `content`; they must stay readable.
     text = json.dumps(
-        {"url": "http://x/", "method": "GET", "status": 200, "headers": {},
-         "body": "{\"ok\": true}", "body_sha256": "", "captured_at": ""}
+        {
+            "url": "http://x/",
+            "method": "GET",
+            "status": 200,
+            "headers": {},
+            "body": '{"ok": true}',
+            "body_sha256": "",
+            "captured_at": "",
+        }
     )
     snap = Snapshot.from_json(text)
     assert snap.content is None
@@ -94,8 +102,12 @@ def test_one_sided_non_utf8_drift_is_reported(old_body, new_body):
 
 def test_utf8_body_change_is_not_reported_as_binary():
     headers = {"Content-Type": "application/json"}
-    baseline = _roundtrip(snapshot_response(FakeResponse(b'{"name": "Ada"}', headers), url="http://x/"))
-    current = snapshot_response(FakeResponse(b'{"name": "Ada", "active": true}', headers), url="http://x/")
+    baseline = _roundtrip(
+        snapshot_response(FakeResponse(b'{"name": "Ada"}', headers), url="http://x/")
+    )
+    current = snapshot_response(
+        FakeResponse(b'{"name": "Ada", "active": true}', headers), url="http://x/"
+    )
     report = diff(baseline, current)
     assert report["body_changed"]
     assert "body is not UTF-8 text" not in report["body_diff"]
@@ -105,7 +117,9 @@ def test_utf8_body_change_is_not_reported_as_binary():
 
 
 def test_snapshot_file_is_valid_utf8_json_and_hides_bytes():
-    snap = snapshot_response(FakeResponse(b"\xff\xfe\x00bad", {"content-type": "application/pdf"}), url="u")
+    snap = snapshot_response(
+        FakeResponse(b"\xff\xfe\x00bad", {"content-type": "application/pdf"}), url="u"
+    )
     text = snap.to_json()
     text.encode("utf-8")  # must not raise
     data = json.loads(text)

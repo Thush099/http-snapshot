@@ -1,4 +1,5 @@
 """A tiny local HTTP server so CLI tests exercise real HTTP without the network."""
+
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer

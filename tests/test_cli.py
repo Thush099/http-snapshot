@@ -16,8 +16,15 @@ def test_capture_then_diff_is_identical(local_server, tmp_path, capsys):
 
 def test_diff_detects_drift(local_server, tmp_path, capsys):
     snap_file = tmp_path / "s.json"
-    good = {"url": local_server + "/ping", "method": "GET", "status": 999,
-            "headers": {}, "body": "different", "body_sha256": "", "captured_at": ""}
+    good = {
+        "url": local_server + "/ping",
+        "method": "GET",
+        "status": 999,
+        "headers": {},
+        "body": "different",
+        "body_sha256": "",
+        "captured_at": "",
+    }
     snap_file.write_text(json.dumps(good))
     assert main(["diff", local_server + "/ping", str(snap_file)]) == 1
     out = capsys.readouterr().out
@@ -89,9 +96,9 @@ def test_check_resolves_relative_snapshot_from_manifest(local_server, tmp_path, 
     assert main(["capture", local_server + "/ping", "-o", str(snap_file)]) == 0
     capsys.readouterr()
     manifest = tmp_path / "m.json"
-    manifest.write_text(json.dumps([
-        {"url": local_server + "/ping", "snapshot": "snapshots/s.json"}
-    ]))
+    manifest.write_text(
+        json.dumps([{"url": local_server + "/ping", "snapshot": "snapshots/s.json"}])
+    )
     assert main(["check", str(manifest)]) == 0
     assert "OK" in capsys.readouterr().out
 
@@ -143,8 +150,19 @@ def test_capture_reports_invalid_request_options_without_traceback(tmp_path, opt
 
 def test_capture_include_header_filters_diff(local_server, tmp_path, capsys):
     snap_file = tmp_path / "s.json"
-    assert main(["capture", local_server + "/ping", "-o", str(snap_file),
-                 "--include-header", "content-type"]) == 0
+    assert (
+        main(
+            [
+                "capture",
+                local_server + "/ping",
+                "-o",
+                str(snap_file),
+                "--include-header",
+                "content-type",
+            ]
+        )
+        == 0
+    )
     capsys.readouterr()  # clear capture output
     assert main(["diff", local_server + "/ping", str(snap_file)]) == 0
     assert "identical" in capsys.readouterr().out
@@ -162,3 +180,77 @@ def test_documented_snapshot_files_can_be_committed():
         text=True,
     )
     assert result.returncode == 1, f"snapshot files are ignored: {result.stdout}"
+
+
+def test_parse_headers_and_missing_files_errors(tmp_path):
+    with pytest.raises(SystemExit) as exc:
+        main(
+            [
+                "capture",
+                "http://127.0.0.1:1/ping",
+                "-o",
+                str(tmp_path / "s.json"),
+                "-H",
+                "badheader",
+            ]
+        )
+    assert "invalid --header" in str(exc.value)
+
+    with pytest.raises(SystemExit) as exc:
+        main(["diff", "http://127.0.0.1:1/ping", str(tmp_path / "missing.json")])
+    assert "snapshot not found" in str(exc.value)
+
+    with pytest.raises(SystemExit) as exc:
+        main(["check", str(tmp_path / "missing-manifest.json")])
+    assert "manifest not found" in str(exc.value)
+
+    bad_manifest = tmp_path / "not-list.json"
+    bad_manifest.write_text('{"url": "http://127.0.0.1:1/ping"}')
+    with pytest.raises(SystemExit) as exc:
+        main(["check", str(bad_manifest)])
+    assert "expected a JSON list" in str(exc.value)
+
+
+def test_check_manifest_reports_drift(local_server, tmp_path, capsys):
+    snap_file = tmp_path / "s.json"
+    snap_file.write_text(
+        json.dumps(
+            {
+                "url": local_server + "/ping",
+                "method": "GET",
+                "status": 500,
+                "headers": {},
+                "body": "old",
+                "body_sha256": "",
+                "captured_at": "",
+            }
+        )
+    )
+    manifest = tmp_path / "m.json"
+    manifest.write_text(json.dumps([{"url": local_server + "/ping", "snapshot": str(snap_file)}]))
+    assert main(["check", str(manifest)]) == 1
+    out = capsys.readouterr().out
+    assert "DRIFT" in out
+    assert "status_changed" in out
+
+
+def test_report_formats_header_and_body_changes(capsys):
+    from http_snapshot.cli import _report
+
+    rc = _report(
+        {
+            "identical": False,
+            "status_changed": False,
+            "header_changes": [
+                {"kind": "header_changed", "name": "x-test", "from": "a", "to": "b"},
+                {"kind": "header_added", "name": "x-new", "value": "c"},
+            ],
+            "body_changed": True,
+            "body_diff": "-old\n+new",
+        }
+    )
+    assert rc == 1
+    out = capsys.readouterr().out
+    assert "header_changed: x-test" in out
+    assert "header_added: x-new" in out
+    assert "+new" in out
