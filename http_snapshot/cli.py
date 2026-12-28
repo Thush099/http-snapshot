@@ -3,12 +3,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
+import os
 import sys
 from pathlib import Path
 
 import requests
 
 from .core import Snapshot, capture, diff
+
+logger = logging.getLogger("http_snapshot")
 
 
 def _parse_headers(pairs):
@@ -88,6 +92,7 @@ def _report(report: dict) -> int:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="http-snapshot", description="Snapshot and diff HTTP responses for API regression testing.")
+    parser.add_argument("--verbose", action="store_true", help="Enable debug logging to stderr.")
     sub = parser.add_subparsers(dest="command", required=True)
 
     cap = sub.add_parser("capture", help="Capture a response to a snapshot file.")
@@ -108,6 +113,9 @@ def main(argv=None) -> int:
     chk.add_argument("manifest", help="JSON list of {url, snapshot, method?} entries.")
 
     args = parser.parse_args(argv)
+    log_level = "DEBUG" if args.verbose else os.environ.get("LOG_LEVEL", "WARNING")
+    logging.basicConfig(level=getattr(logging, log_level.upper(), logging.WARNING), format="%(levelname)s %(name)s: %(message)s")
+    logger.debug("Running command=%s", args.command)
 
     if args.command == "capture":
         snap = _capture(

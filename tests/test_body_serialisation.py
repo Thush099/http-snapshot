@@ -7,7 +7,6 @@ reporting drift that never happened.
 """
 import base64
 import json
-import pickle
 
 import pytest
 
@@ -37,7 +36,7 @@ def _roundtrip(snap):
         (b'{"name": "caf\xe9"}', {"content-type": "application/json"}),  # latin-1, unlabelled
         (b"\x00\x01\x02\x00", {"content-type": "application/octet-stream"}),
         (b'{"name": "Ada"}', {"content-type": "application/json"}),
-        ("naïve café".encode("utf-8"), {"content-type": "text/plain; charset=utf-8"}),
+        ("naïve café".encode(), {"content-type": "text/plain; charset=utf-8"}),
     ],
 )
 def test_body_roundtrips_byte_identical(raw, headers):

@@ -4,19 +4,45 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "http-snapshot"
-version = "0.1.2"
+version = "0.1.3"
 description = "Snapshot and diff HTTP responses for API regression testing."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
-dependencies = ["requests>=2.28"]
+dependencies = ["requests>=2.32.4"]
 
 [project.optional-dependencies]
-dev = ["pytest>=7"]
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+    "ruff>=0.8.0",
+    "mypy>=1.13.0",
+    "types-requests>=2.31",
+]
 
 [project.scripts]
 http-snapshot = "http_snapshot.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["http_snapshot*"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.10"
+ignore_missing_imports = true
+check_untyped_defs = true
+
+[tool.coverage.run]
+source = ["http_snapshot"]
+
+[tool.coverage.report]
+fail_under = 80
+show_missing = true

@@ -10,9 +10,12 @@ import base64
 import binascii
 import hashlib
 import json
+import logging
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from difflib import unified_diff
+
+logger = logging.getLogger("http_snapshot")
 
 # Headers that legitimately change on every request and must not count as drift.
 VOLATILE_HEADERS = {
@@ -100,7 +103,7 @@ class Snapshot:
         return json.dumps(data, indent=2, sort_keys=True)
 
     @classmethod
-    def from_json(cls, text: str) -> "Snapshot":
+    def from_json(cls, text: str) -> Snapshot:
         data = json.loads(text)
         if not isinstance(data, dict):
             raise ValueError("snapshot must be a JSON object")
@@ -161,6 +164,7 @@ def capture(url, *, method="GET", headers=None, data=None, timeout=10, session=N
         import requests
         sess = requests
     response = sess.request(method, url, headers=headers, data=data, timeout=timeout)
+    logger.debug("Captured %s %s -> HTTP %s", method.upper(), url, getattr(response, "status_code", "?"))
     return snapshot_response(response, url=url, method=method, include_headers=include_headers)
 
 
