@@ -19,7 +19,7 @@ dev = [
     "ruff>=0.8.0",
     "mypy>=1.13.0",
     "bandit>=1.7.10",
-    "types-requests>=2.31",
+    "types-requests>=2.33.0.20261030",
 ]
 
 [project.scripts]
